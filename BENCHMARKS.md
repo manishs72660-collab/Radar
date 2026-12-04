@@ -21,7 +21,7 @@
 | + Compound index on checks | 519ms | 807ms | — | 2.79 | 0% |
 | + SWR cache + single-flight | 192ms | 481ms | 649ms | 3.60 | 0% |
 
-**Verified improvements (baseline → final):**
+Verified improvements (baseline → final):
 - p50: **639ms → 192ms (-70%)**
 - p95: **920ms → 481ms (-48%)**
 - p99: **1270ms → 649ms (-49%)**
