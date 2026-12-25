@@ -12,7 +12,8 @@ const { detectColdStart } = require('./modules/checks/coldstart.service');
 const { shouldRunNow } = require('./modules/checks/schedule.service');
 const { runRollup } = require('./modules/checks/rollup.service');
 const { runCleanup, isAutoEnabled } = require('./modules/checks/cleanup.service');
-const { openIncident, resolveIncident } = require('./modules/incidents/incident.service');
+const { applyResult } = require('./modules/checks/result.service');
+const Incident = require('./modules/incidents/incident.model');
 const { notifyUser } = require('./modules/alerts/alert.service');
 
 function formatDuration(seconds) {
@@ -71,6 +72,7 @@ async function logRollup() {
 
 async function start() {
   await connectDB();
+  await Incident.init(); // unique index ban jaye, tabhi checks shuru karo
 
   const worker = new Worker(
     'checks',
@@ -107,30 +109,15 @@ async function start() {
 
       await Check.create({ monitorId: monitor._id, ...result, ...cold });
 
-      if (result.status === 'UP') {
-        const resolved = await resolveIncident(monitor._id);
-        monitor.failureCount = 0;
-        monitor.currentStatus = 'UP';
+      const { event, incident } = await applyResult(monitor._id, result);
 
-        if (resolved) {
-          console.log(`[${monitor.name}] RECOVERED after ${resolved.durationSeconds}s`);
-          await safeNotify(monitor.userId, recoveredMessage(monitor, resolved.durationSeconds));
-        }
-      } else {
-        monitor.failureCount += 1;
-
-        if (monitor.failureCount >= 3) {
-          monitor.currentStatus = 'DOWN';
-          const { created } = await openIncident(monitor._id, result.error);
-
-          if (created) {
-            console.log(`[${monitor.name}] DOWN, incident opened, alert sent`);
-            await safeNotify(monitor.userId, downMessage(monitor, result.error));
-          }
-        }
+      if (event === 'recovered') {
+        console.log(`[${monitor.name}] RECOVERED after ${incident.durationSeconds}s`);
+        await safeNotify(monitor.userId, recoveredMessage(monitor, incident.durationSeconds));
+      } else if (event === 'down') {
+        console.log(`[${monitor.name}] DOWN, incident opened, alert sent`);
+        await safeNotify(monitor.userId, downMessage(monitor, result.error));
       }
-
-      await monitor.save();
 
       if (cold.isColdStart) {
         console.log(`[${monitor.name}] COLD START: ttfb ${result.timings.ttfb}ms (normal ${cold.baselineTtfb}ms)`);

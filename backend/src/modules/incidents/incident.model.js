@@ -12,4 +12,11 @@ const incidentSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+// Ek monitor ka ek hi OPEN incident ho sakta hai. Ye rule database khud lagata hai,
+// isliye kitne bhi workers ek saath chalein, duplicate nahi banega.
+incidentSchema.index(
+  { monitorId: 1 },
+  { name: 'one_open_incident_per_monitor', unique: true, partialFilterExpression: { status: 'OPEN' } }
+);
+
 module.exports = mongoose.model('Incident', incidentSchema);
