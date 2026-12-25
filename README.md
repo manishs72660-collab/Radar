@@ -6,6 +6,7 @@
 
 Tracks response times, detects cold starts on free-tier hosts, opens incidents on downtime, and sends Telegram alerts.
 
+[![CI](https://github.com/manishs72660-collab/Radar/actions/workflows/ci.yml/badge.svg)](https://github.com/manishs72660-collab/Radar/actions/workflows/ci.yml)
 ![Node.js](https://img.shields.io/badge/Node.js-20+-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)
 ![Express](https://img.shields.io/badge/Express-5-000000?style=for-the-badge&logo=express&logoColor=white)
 ![React](https://img.shields.io/badge/React-18-61DAFB?style=for-the-badge&logo=react&logoColor=black)
@@ -13,7 +14,7 @@ Tracks response times, detects cold starts on free-tier hosts, opens incidents o
 ![Redis](https://img.shields.io/badge/Redis-DC382D?style=for-the-badge&logo=redis&logoColor=white)
 ![License](https://img.shields.io/badge/License-ISC-blue?style=for-the-badge)
 
-[Features](#-features) · [Performance](#-performance) · [Quick Start](#-quick-start) · [Architecture](#-architecture) · [Design Decisions](#-design-decisions)
+[Features](#-features) · [Performance](#-performance) · [Quick Start](#-quick-start) · [Docker](#-run-with-docker) · [Testing](#-testing--ci) · [Architecture](#-architecture) · [Design Decisions](#-design-decisions)
 
 </div>
 
@@ -49,7 +50,7 @@ Measured under k6 load (5 VUs, 60s, median of 3 runs):
 - ♻️ 20-second stale-while-revalidate cache on the dashboard
 - 🔁 Single-flight request coalescing to prevent cache stampede
 
-> 📖 Full journey and methodology: [`load-tests/BENCHMARKS.md`](load-tests/BENCHMARKS.md)
+> 📖 Full journey and methodology: [`BENCHMARKS.md`](BENCHMARKS.md)
 
 ---
 
@@ -63,6 +64,8 @@ Measured under k6 load (5 VUs, 60s, median of 3 runs):
 | **Auth** | JWT (httpOnly cookie + Bearer), bcrypt |
 | **Alerts** | Telegram Bot API |
 | **Load testing** | k6 |
+| **Testing** | Jest, Supertest, mongodb-memory-server |
+| **DevOps** | Docker, Docker Compose, GitHub Actions |
 
 ---
 
@@ -102,6 +105,44 @@ npm run dev                 # http://localhost:5173
 ### 3. Try it
 
 Register a user in the browser, add a monitor, and checks start flowing. 🎉
+
+---
+
+## 🐳 Run with Docker
+
+Runs the API, worker, MongoDB and Redis together. Needs Docker Desktop.
+
+```bash
+cd backend
+cp .env.example .env        # set JWT_SECRET
+docker compose up --build
+```
+
+API: `http://localhost:5000` (health check: `/health`)
+
+| File | Database and queue |
+|---|---|
+| `docker-compose.yml` | Local MongoDB and Redis containers |
+| `docker-compose.cloud.yml` | `MONGO_URL` and `REDIS_URL` from `.env` (Atlas, Upstash) |
+
+For cloud services: `docker compose -f docker-compose.cloud.yml up --build`
+
+> ⚠️ If a deployed Radar uses the same database and Redis, a second worker will share its queue. Use the local setup for development.
+
+---
+
+## 🧪 Testing & CI
+
+```bash
+cd backend
+npm ci
+npm test                    # unit + integration tests
+npm run test:coverage       # with coverage report
+```
+
+32 tests cover rate limiting, rollups, sleep schedules, SSRF protection, scheduler sync, auth, monitor CRUD and access control. No real MongoDB or Redis is needed; the first run downloads a MongoDB binary.
+
+GitHub Actions runs on every push to `main` and on pull requests: backend tests, frontend build and Docker image build.
 
 ---
 
@@ -151,6 +192,8 @@ VITE_API_URL=http://localhost:5000/api
 | `npm run backup` | Full backup to `backups/<timestamp>/` |
 | `npm run restore` | Restore from backup |
 | `npm run db:stats` | Database stats |
+| `npm test` | Unit and integration tests |
+| `npm run test:coverage` | Tests with coverage report |
 
 </details>
 
@@ -286,8 +329,7 @@ URL validation at submission **plus** a custom lookup at connect time, so DNS re
 
 - MongoDB Atlas M0 shows **±30% run-to-run variance**. Benchmarks use 3-run medians.
 - Cache effectiveness depends on traffic shape: 5 shared VUs hit ~99%, single-user polling hits ~25%.
-- No automated tests yet *(planned)*.
-- No CI pipeline yet *(planned)*.
+- Line coverage is about 37%; the worker and check engine are not tested yet.
 
 ---
 
