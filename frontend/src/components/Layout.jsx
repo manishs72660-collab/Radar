@@ -3,35 +3,41 @@ import { NavLink, Outlet } from 'react-router-dom';
 import { LayoutDashboard, Activity, TriangleAlert, Settings as SettingsIcon, LogOut, Menu, X } from 'lucide-react';
 import { useAuth } from '../auth';
 import Logo from './Logo';
+import './dashboard.css';
 
-const links = [
-  { to: '/', label: 'Overview', icon: LayoutDashboard, end: true },
-  { to: '/monitors', label: 'Monitors', icon: Activity },
-  { to: '/incidents', label: 'Incidents', icon: TriangleAlert },
-  { to: '/settings', label: 'Settings', icon: SettingsIcon },
+const groups = [
+  { title: 'Main', links: [
+    { to: '/', label: 'Overview', icon: LayoutDashboard, end: true },
+    { to: '/monitors', label: 'Monitors', icon: Activity },
+    { to: '/incidents', label: 'Incidents', icon: TriangleAlert },
+  ] },
+  { title: 'System', links: [{ to: '/settings', label: 'Settings', icon: SettingsIcon }] },
 ];
 
 export default function Layout({ children }) {
   const { user, logout } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
-
   const closeMenu = () => setMenuOpen(false);
+
   const navigation = (mobile = false) => (
     <nav className={mobile ? 'nav mobile-nav-links' : 'nav'} aria-label="Main">
-      {links.map(({ to, label, icon: Icon, end }) => (
-        <NavLink key={to} to={to} end={end} onClick={mobile ? closeMenu : undefined} className={({ isActive }) => (isActive ? 'active' : '')}>
-          <Icon size={18} /> {label}
-        </NavLink>
+      {groups.map((group) => (
+        <div className="ix-group" key={group.title}>
+          <span>{group.title}</span>
+          {group.links.map(({ to, label, icon: Icon, end }) => (
+            <NavLink key={to} to={to} end={end} onClick={mobile ? closeMenu : undefined} className={({ isActive }) => (isActive ? 'active' : '')}>
+              <Icon size={18} /> {label}
+            </NavLink>
+          ))}
+        </div>
       ))}
     </nav>
   );
 
   return (
-    <div className="shell">
+    <div className="shell ix-shell">
       <aside className="sidebar">
-        <div className="brand">
-          <Logo /> Radar
-        </div>
+        <div className="brand"><Logo /> Radar</div>
         {navigation()}
         <div className="sidebar-foot">
           <div className="user-chip">
@@ -41,9 +47,7 @@ export default function Layout({ children }) {
               <small>{user.email}</small>
             </div>
           </div>
-          <button className="btn btn-sm" onClick={logout}>
-            <LogOut size={15} /> Log out
-          </button>
+          <button className="btn btn-sm" onClick={logout}><LogOut size={15} /> Log out</button>
         </div>
       </aside>
 
@@ -54,10 +58,13 @@ export default function Layout({ children }) {
             {menuOpen ? <X size={19} /> : <Menu size={19} />}
           </button>
         </header>
-        {menuOpen && <div className="mobile-menu">{navigation(true)}<div className="mobile-user">{user.name} · {user.email}<button className="btn btn-sm" onClick={logout}><LogOut size={14} /> Log out</button></div></div>}
-        <main className="main">
-          {children || <Outlet />}
-        </main>
+        {menuOpen && (
+          <div className="mobile-menu">
+            {navigation(true)}
+            <div className="mobile-user">{user.name} · {user.email}<button className="btn btn-sm" onClick={logout}><LogOut size={14} /> Log out</button></div>
+          </div>
+        )}
+        <main className="main">{children || <Outlet />}</main>
       </div>
     </div>
   );

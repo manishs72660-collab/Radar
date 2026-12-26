@@ -1,7 +1,7 @@
 const Monitor = require('../monitors/monitor.model');
 const Check = require('../checks/check.model');
 const Incident = require('../incidents/incident.model');
-
+const { withQueue } = require('./queue.service');
 const DAY = 24 * 60 * 60 * 1000;
 
 // ---------- CACHE ----------
@@ -207,4 +207,7 @@ async function getIncidents(userId, monitorId) {
   return incidents.map((i) => ({ ...i, monitorName: names[String(i.monitorId)] || 'Deleted monitor' }));
 }
 
-module.exports = { getSummary, getIncidents, clearSummaryCache, computeSummary };
+module.exports = {
+  getSummary: async (userId) => withQueue(await getSummary(userId)),
+  getIncidents, clearSummaryCache, computeSummary,
+};

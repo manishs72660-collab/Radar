@@ -1,110 +1,90 @@
-import { Activity, ArrowUpRight, BellRing, Clock3, Globe2, Send } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import Logo from '../components/Logo';
-import DashboardMockup from '../components/DashboardMockup';
 import './landing.css';
 
+const stats = [['Uptime', '99.9%'], ['Average response', '142ms'], ['Open incidents', '0']];
+const monitors = [['Website', '98ms'], ['API', '142ms'], ['Docs', '120ms'], ['Shop', '210ms']];
 const features = [
-  {
-    icon: Activity,
-    title: 'Uptime at a glance',
-    description: 'See which sites are up and follow response times from one live dashboard.',
-  },
-  {
-    icon: BellRing,
-    title: 'Catch incidents early',
-    description: 'Spot downtime and keep a record of every incident before users report it.',
-  },
-  {
-    icon: Clock3,
-    title: 'Understand slowdowns',
-    description: 'Review response-time trends and check history to investigate slow or cold starts.',
-  },
-  {
-    icon: Globe2,
-    title: 'Share service status',
-    description: 'Publish a status page with uptime history and incident updates for your users.',
-  },
-  {
-    icon: Send,
-    title: 'Get Telegram alerts',
-    description: 'Connect Telegram to receive notifications when a service goes down or recovers.',
-  },
+  ['Live checks', 'See each service’s status and response time on one dashboard.'],
+  ['Instant alerts', 'Get a Telegram message when a service fails or recovers.'],
+  ['Status pages', 'Share uptime history and incident updates with your users.'],
 ];
+const line = 'M0 150C60 100 100 175 160 120S260 60 320 110S430 150 480 70S560 80 600 40';
 
 export default function Landing() {
   return (
-    <div className="lp">
-      <header className="lp-header">
-        <Link className="brand" to="/" aria-label="Radar home">
-          <Logo size={30} />
-          Radar
-        </Link>
-        <nav className="lp-actions" aria-label="Account">
-          <a className="lp-feature-link" href="#features">Features</a>
-          <Link className="btn" to="/login">Log in</Link>
-          <Link className="btn btn-primary" to="/register">Sign up <ArrowUpRight size={16} /></Link>
+    <div className="rl">
+      <header className="rl-wrap rl-header">
+        <Link className="rl-brand" to="/"><Logo size={28} /> Radar</Link>
+        <nav aria-label="Main">
+          <a className="rl-btn" href="#features">Features</a>
+          <Link className="rl-btn" to="/login">Log in</Link>
+          <Link className="rl-btn lime" to="/register">Get started</Link>
         </nav>
       </header>
 
       <main>
-        <section className="lp-hero">
-          <div className="lp-copy">
-            <div className="landing-eyebrow"> WEBSITE &amp; API MONITORING</div>
-            <h1>Know when your site slows down — or goes offline.</h1>
-            <p>
-              Monitor uptime and response times, investigate check history, and get alerted when an endpoint fails.
-              Radar brings service health and incident context into one clear view.
-            </p>
-            <div className="lp-cta">
-              <Link className="btn btn-primary" to="/register">
-                Get started <ArrowUpRight size={17} />
-              </Link>
-              <Link className="lp-login" to="/login">Already have an account? Log in</Link>
+        <section className="rl-wrap rl-hero">
+          <h1>Your sites, always on the radar</h1>
+          <p>Watch uptime and response times, and hear about it when something goes down.</p>
+          <div className="rl-cta">
+            <Link className="rl-btn lime" to="/register">Start monitoring</Link>
+            <a className="rl-btn" href="#features">See how it works</a>
+          </div>
+
+          <div className="rl-preview" role="img" aria-label="Preview of the Radar dashboard with sample data">
+            <div className="rl-dash">
+              <div className="rl-side">
+                <b><Logo size={20} /> Radar</b>
+                {['Overview', 'Monitors', 'Incidents', 'Settings'].map((n) => <span key={n}>{n}</span>)}
+              </div>
+              <div className="rl-main">
+                <div className="rl-stats">
+                  {stats.map(([label, value]) => (
+                    <div className="rl-box" key={label}><small>{label}</small><strong>{value}</strong></div>
+                  ))}
+                </div>
+                <div className="rl-row">
+                  <div className="rl-box rl-chart">
+                    <h4>Response time</h4>
+                    <svg viewBox="0 0 600 200" aria-hidden="true">
+                      <path d="M0 50H600M0 100H600M0 150H600" stroke="#262d22" />
+                      <path d={`${line}V200H0Z`} fill="rgba(198,244,90,.14)" />
+                      <path className="rl-draw" pathLength="1" d={line} fill="none" stroke="#c6f45a" strokeWidth="3" />
+                    </svg>
+                  </div>
+                  <div className="rl-box rl-list">
+                    <h4>Monitors</h4>
+                    {monitors.map(([name, time]) => (
+                      <div key={name}><span><i>●</i> {name}</span><em>{time}</em></div>
+                    ))}
+                  </div>
+                </div>
+              </div>
             </div>
+            <span className="rl-chip one">● Website is up</span>
+            <span className="rl-chip two">● API 142 ms</span>
+            <span className="rl-chip three">● Alert sent</span>
           </div>
-          <DashboardMockup />
+          <small className="rl-note">Dashboard preview with sample data</small>
         </section>
 
-        <section className="lp-stats" aria-label="Radar capabilities">
-          <div><b>HTTP</b><span>website and API checks</span></div>
-          <div><b>History</b><span>uptime and response trends</span></div>
-          <div><b>Status</b><span>public status pages</span></div>
-        </section>
-
-        <section className="lp-features" id="features" aria-label="Features">
-          <div className="landing-features-heading">
-            <span>BUILT FOR YOUR SERVICES</span>
-            <h2>Everything important, in one view.</h2>
-          </div>
-          <div className="lp-feature-grid">
-            {features.map(({ icon: Icon, title, description }) => (
-              <article key={title}>
-                <Icon size={20} />
-                <h3>{title}</h3>
-                <p>{description}</p>
-              </article>
+        <section className="rl-wrap rl-section" id="features">
+          <div className="rl-tube" aria-hidden="true"><i /><i /><i /></div>
+          <small className="rl-note">Demo animation with sample data</small>
+          <h2>Everything in one view</h2>
+          <div className="rl-cards">
+            {features.map(([title, text]) => (
+              <article key={title}><h3>{title}</h3><p>{text}</p></article>
             ))}
           </div>
         </section>
 
-        <section className="lp-final">
-          <h2>Get a clearer view of your service health.</h2>
-          <Link className="btn btn-primary" to="/register">
-            Create an account <ArrowUpRight size={17} />
-          </Link>
+        <section className="rl-wrap rl-final">
+          <h2>Know before your users do</h2>
+          <Link className="rl-btn lime" to="/register">Create an account</Link>
         </section>
       </main>
-
-      <footer className="lp-footer">
-        <Link className="brand" to="/"><Logo size={22} /> Radar</Link>
-        <nav aria-label="Footer">
-          <a href="#features">Features</a>
-          <Link to="/login">Log in</Link>
-          <Link to="/register">Get started</Link>
-        </nav>
-        <span>Keep an eye on what matters.</span>
-      </footer>
     </div>
   );
 }

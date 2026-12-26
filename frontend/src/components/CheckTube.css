@@ -1,0 +1,46 @@
+.ct { margin-bottom: 14px; }
+.ct-scroll { overflow-x: auto; padding: 8px 2px 14px; }
+.ct-tube { position: relative; height: 152px; min-width: 620px; overflow: hidden; border-radius: 999px;
+  background: radial-gradient(ellipse at 55% 108%, rgba(140, 215, 195, .24), transparent 45%), linear-gradient(180deg, rgba(255, 255, 255, .13), rgba(255, 255, 255, .03) 40%, rgba(255, 255, 255, .09));
+  box-shadow: 0 12px 24px rgba(0, 0, 0, .45); }
+/* glass ki chamak, jobs ke upar */
+.ct-glass { position: absolute; inset: 0; z-index: 3; border-radius: inherit; pointer-events: none;
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, .75), inset 0 -1px 1px rgba(200, 240, 235, .55), inset 10px 0 16px -8px rgba(220, 240, 255, .6), inset -10px 0 16px -8px rgba(220, 255, 250, .6), inset 0 20px 24px -18px rgba(255, 255, 255, .45), inset 0 -24px 28px -20px rgba(150, 230, 215, .45); }
+.ct-glass::before { content: ''; position: absolute; top: -5px; left: 14%; width: 110px; height: 11px; border-radius: 50%; background: radial-gradient(ellipse, #fff, transparent 68%); }
+.ct-glass::after { content: ''; position: absolute; bottom: 0; left: 24%; right: 34%; height: 2px; background: linear-gradient(90deg, transparent, #bff5ea, transparent 40%, transparent 60%, #bff5ea, transparent); }
+
+/* tube ke andar behti roshni */
+.ct-flow { position: absolute; top: 0; bottom: 0; width: 30%; left: -30%; background: linear-gradient(90deg, transparent, rgba(169, 220, 69, .16), transparent); animation: ct-flow 4s linear infinite; }
+.ct-tube.active .ct-flow { animation-duration: 1.4s; }
+.ct-gate { position: absolute; left: 88%; top: 62px; width: 84px; height: 84px; margin: -42px; border-radius: 50%; border: 2px dashed rgba(255, 255, 255, .25); }
+.ct-tube.active .ct-gate { border-color: var(--accent); box-shadow: 0 0 28px rgba(169, 220, 69, .55); animation: ct-spin 3s linear infinite; }
+
+.ct-job { position: absolute; z-index: 2; top: 30px; width: 96px; margin-left: -48px; display: flex; flex-direction: column; align-items: center; gap: 20px; transition: left 1s cubic-bezier(.45, 0, .2, 1); animation: ct-in .8s ease-out; }
+.ct-orb { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; color: #fff; font-weight: 700; font-size: 13px; text-shadow: 0 1px 3px #000;
+  background: radial-gradient(circle at 32% 26%, #fff, #8fa39d 16%, #46554f 52%, #1c2421 80%, #6f8f86);
+  box-shadow: 0 10px 14px rgba(0, 0, 0, .45), inset 0 -6px 12px rgba(170, 240, 225, .3); animation: ct-float 3s ease-in-out infinite; }
+.ct-job small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--text); }
+.ct-job.running .ct-orb { background: radial-gradient(circle at 32% 26%, #fff, #d4ff72 18%, #86b52c 55%, #3d5410 82%, #b7ec55); animation: ct-run .9s ease-in-out infinite; }
+
+.ct-foot { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 0 20px; color: var(--muted); font-size: 12px; }
+.ct-foot b { color: var(--up); animation: ct-result .6s ease-out; }
+.ct-foot b.down { color: var(--down); }
+
+@keyframes ct-flow { to { left: 100%; } }
+@keyframes ct-spin { to { transform: rotate(360deg); } }
+@keyframes ct-float { 50% { transform: translateY(-4px); } }
+@keyframes ct-run { 50% { transform: scale(1.12); box-shadow: 0 0 30px rgba(190, 255, 80, .75); } }
+@keyframes ct-in { from { opacity: 0; transform: scale(.4); } }
+@keyframes ct-result { from { opacity: 0; transform: translateX(24px); } }
+
+/* ===== polish ===== */
+.ct { width: 100%; order: 9; margin-bottom: 16px; } /* header ke andar ho to bhi neeche poori line le */
+.ct-scroll { padding: 2px 2px 14px; }
+.ct-tube { background: radial-gradient(ellipse at 70% 110%, rgba(180, 229, 80, .2), transparent 48%), linear-gradient(180deg, rgba(255, 255, 255, .12), rgba(255, 255, 255, .02) 42%, rgba(255, 255, 255, .07)); }
+/* raasta, jis par jobs chalte hain */
+.ct-tube::before { content: ''; position: absolute; left: 6%; right: 16%; top: 61px; height: 2px; background: repeating-linear-gradient(90deg, rgba(180, 229, 80, .5) 0 8px, transparent 8px 22px); -webkit-mask-image: linear-gradient(90deg, transparent, #000); mask-image: linear-gradient(90deg, transparent, #000); animation: ct-rail 1s linear infinite; }
+.ct-glass::after { background: linear-gradient(90deg, transparent, #ddffa0, transparent 40%, transparent 60%, #ddffa0, transparent); }
+.ct-gate { border-color: rgba(180, 229, 80, .45); background: rgba(180, 229, 80, .06); }
+.ct-orb { background: radial-gradient(circle at 32% 26%, #fff, #a5b590 16%, #4d5942 52%, #1d2318 80%, #7d9160); }
+.ct-foot span, .ct-foot b { padding: 4px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); }
+@keyframes ct-rail { to { background-position: 22px 0; } }

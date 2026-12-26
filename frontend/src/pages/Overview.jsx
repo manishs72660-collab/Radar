@@ -1,21 +1,15 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import {
-  Activity, AlertTriangle, CheckCircle2, Clock3, PauseCircle, Plus, RefreshCw,
-  Server, Timer,
-} from 'lucide-react';
-import {
-  Area, AreaChart, CartesianGrid, ReferenceArea, ResponsiveContainer, Tooltip, XAxis, YAxis,
-} from 'recharts';
+import { Activity, AlertTriangle, PauseCircle, Plus, RefreshCw, Search, Server, Timer } from 'lucide-react';
+import { Area, AreaChart, CartesianGrid, ReferenceArea, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import api, { errorMessage } from '../api';
 import { liveRefresh } from '../liveRefresh';
 import MonitorRow from '../components/MonitorRow';
 import MonitorModal from '../components/MonitorModal';
 import { formatMs, formatPct } from '../utils';
-
-function formatTime(value) {
-  return new Date(value).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-}
+import CheckTube from '../components/CheckTube';
+const STEP = 10 * 60 * 1000;
+const formatTime = (v) => new Date(v).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
 function ResponseTooltip({ active, payload, label }) {
   if (!active || !payload?.length) return null;
@@ -29,63 +23,50 @@ function ResponseTooltip({ active, payload, label }) {
   );
 }
 
-function MetricCard({ label, value, note, icon: Icon, tone }) {
+function StatCard({ label, value, note, icon: Icon, featured, alert }) {
   return (
-    <article className={`metric-card ${tone || ''}`}>
-      <div className="metric-card-top">
-        <span>{label}</span>
-        <Icon size={16} aria-hidden="true" />
-      </div>
+    <article className={`ix-card ix-stat${featured ? ' featured' : ''}${alert ? ' alert' : ''}`}>
+      <span className="ix-icon"><Icon size={18} aria-hidden="true" /></span>
+      <span className="ix-label">{label}</span>
       <strong>{value}</strong>
       <small>{note}</small>
     </article>
   );
 }
 
-function HealthDistribution({ monitors }) {
-  const counts = useMemo(() => monitors.reduce((result, monitor) => {
-    if (!monitor.isActive) result.paused += 1;
-    else if (monitor.currentStatus === 'UP') result.up += 1;
-    else if (monitor.currentStatus === 'DOWN') result.down += 1;
-    else result.waiting += 1;
-    return result;
-  }, { up: 0, down: 0, paused: 0, waiting: 0 }), [monitors]);
-  const total = monitors.length;
-  const segments = [
-    { key: 'up', label: 'Operational', value: counts.up, color: 'var(--up)' },
-    { key: 'down', label: 'Failing', value: counts.down, color: 'var(--down)' },
-    { key: 'paused', label: 'Paused', value: counts.paused, color: 'var(--idle)' },
-    { key: 'waiting', label: 'Waiting', value: counts.waiting, color: 'var(--warn)' },
-  ];
+// Bubble positions, biggest first
+const SPOTS = [[50, 44], [73, 70], [26, 68], [77, 25]];
 
+function HealthBubbles({ counts, total }) {
+  const items = [
+    { key: 'up', label: 'Operational', value: counts.up },
+    { key: 'down', label: 'Failing', value: counts.down },
+    { key: 'paused', label: 'Paused', value: counts.paused },
+    { key: 'waiting', label: 'Waiting', value: counts.waiting },
+  ];
+  const bubbles = items.filter((i) => i.value > 0).sort((a, b) => b.value - a.value);
   return (
-    <section className="panel health-panel" aria-labelledby="health-heading">
-      <div className="panel-head">
-        <div>
-          <h2 id="health-heading">Monitor health</h2>
-          <p className="panel-sub">{total} {total === 1 ? 'monitor' : 'monitors'} by current state</p>
-        </div>
-      </div>
+    <section className="ix-card ix-health">
+      <h2>Monitor health</h2>
       {total ? (
         <>
-          <div className="health-track" role="img" aria-label={segments.map((s) => `${s.value} ${s.label.toLowerCase()}`).join(', ')}>
-            {segments.filter((s) => s.value > 0).map((s) => (
-              <span key={s.key} style={{ width: `${(s.value / total) * 100}%`, background: s.color }} />
-            ))}
+          <div className="ix-bubbles" aria-hidden="true">
+            {bubbles.map((b, i) => {
+              const size = 52 + (b.value / total) * 76;
+              return (
+                <span key={b.key} className={`ix-bubble ${b.key}`} style={{ width: size, height: size, left: `${SPOTS[i][0]}%`, top: `${SPOTS[i][1]}%` }}>
+                  {Math.round((b.value / total) * 100)}%
+                </span>
+              );
+            })}
           </div>
-          <div className="health-legend">
-            {segments.map((s) => (
-              <div key={s.key}>
-                <span className={`health-key ${s.key}`} />
-                <span>{s.label}</span>
-                <strong>{s.value}</strong>
-              </div>
+          <ul className="ix-legend">
+            {items.map((i) => (
+              <li key={i.key}><i className={i.key} />{i.label}<b>{i.value}</b></li>
             ))}
-          </div>
+          </ul>
         </>
-      ) : (
-        <div className="empty compact-empty">Add a monitor to start tracking service health.</div>
-      )}
+      ) : <p className="empty">Add a monitor to see its health here.</p>}
     </section>
   );
 }
@@ -96,6 +77,7 @@ export default function Overview() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [showAdd, setShowAdd] = useState(false);
+  const [query, setQuery] = useState('');
 
   const load = useCallback(async () => {
     setRefreshing(true);
@@ -117,9 +99,7 @@ export default function Overview() {
     return () => stop();
   }, [load]);
 
-  if (loading && !data) {
-    return <div className="page-state" role="status"><span className="loading-mark" /> Loading monitoring data…</div>;
-  }
+  if (loading && !data) return <div className="page-state" role="status"><span className="loading-mark" /> Loading monitoring data…</div>;
   if (!data) {
     return (
       <div className="page-state page-state-error" role="alert">
@@ -131,41 +111,41 @@ export default function Overview() {
   }
 
   const { totals, monitors, timeline } = data;
-  const operational = monitors.filter((m) => m.isActive && m.currentStatus === 'UP').length;
-  const failing = monitors.filter((m) => m.isActive && m.currentStatus === 'DOWN').length;
-  const paused = monitors.filter((m) => !m.isActive).length;
-  const sortedTimeline = [...timeline].sort((a, b) => Number(a.time) - Number(b.time));
+  const counts = { up: 0, down: 0, paused: 0, waiting: 0 };
+  monitors.forEach((m) => {
+    if (!m.isActive) counts.paused += 1;
+    else if (m.currentStatus === 'UP') counts.up += 1;
+    else if (m.currentStatus === 'DOWN') counts.down += 1;
+    else counts.waiting += 1;
+  });
+
   const chartData = [];
-  sortedTimeline.forEach((point, index) => {
+  [...timeline].sort((a, b) => Number(a.time) - Number(b.time)).forEach((point) => {
     const time = Number(point.time);
-    if (index > 0) {
-      const previous = Number(sortedTimeline[index - 1].time);
-      for (let gap = previous + 10 * 60 * 1000; gap < time; gap += 10 * 60 * 1000) {
-        chartData.push({ time: gap, avg: null, down: 0 });
-      }
+    const last = chartData[chartData.length - 1];
+    if (last) {
+      for (let gap = last.time + STEP; gap < time; gap += STEP) chartData.push({ time: gap, avg: null, down: 0 });
     }
     chartData.push({ time, avg: point.avg, down: point.down || 0 });
   });
-  const hasDownPoints = chartData.some((point) => point.down > 0);
+  const downPoints = chartData.filter((p) => p.down > 0);
+
+  const search = query.trim().toLowerCase();
+  const shown = monitors.filter((m) => `${m.name} ${m.url}`.toLowerCase().includes(search)).slice(0, 8);
 
   return (
     <>
-      <header className="page-head dashboard-head">
-        <div>
-          <div className="eyebrow"><Activity size={14} /> MONITORING</div>
-          <h1>Overview</h1>
-          <p>Current health and recent performance across your monitored services.</p>
-        </div>
-        <div className="dashboard-toolbar">
-          <span className="range-control"><Clock3 size={15} /> Last 24 hours</span>
-          <div className="refresh-control">
-            <button className="icon-btn" type="button" onClick={load} disabled={refreshing} aria-label="Refresh dashboard" title="Refresh dashboard">
-              <RefreshCw size={16} className={refreshing ? 'spin' : ''} />
-            </button>
-            <span>Refreshes every 15s</span>
-          </div>
-          <button className="btn btn-primary" onClick={() => setShowAdd(true)}><Plus size={16} /> Add monitor</button>
-        </div>
+      <header className="ix-top">
+        <CheckTube monitors={monitors} />
+        <h1>Overview</h1>
+        <label className="ix-search">
+          <Search size={17} aria-hidden="true" />
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search monitors" aria-label="Search monitors" />
+        </label>
+        <button className="ix-round" onClick={load} disabled={refreshing} aria-label="Refresh dashboard" title="Refreshes every 15s">
+          <RefreshCw size={17} className={refreshing ? 'spin' : ''} />
+        </button>
+        <button className="btn btn-primary" onClick={() => setShowAdd(true)}><Plus size={16} /> Add monitor</button>
       </header>
 
       {error && (
@@ -174,106 +154,77 @@ export default function Overview() {
           <button className="text-btn" onClick={load}>Retry</button>
         </div>
       )}
-
-      {failing > 0 ? (
+      {counts.down > 0 && (
         <div className="system-banner system-banner-down" role="alert">
           <AlertTriangle size={18} />
-          <span><strong>{failing} {failing === 1 ? 'service needs' : 'services need'} attention.</strong> Review active incidents and recent checks.</span>
+          <span><strong>{counts.down} {counts.down === 1 ? 'service needs' : 'services need'} attention.</strong></span>
           <Link to="/incidents" className="banner-link">View incidents</Link>
         </div>
-      ) : monitors.length > 0 && operational > 0 ? (
-        <div className="system-banner system-banner-ok" role="status">
-          <CheckCircle2 size={18} /><span>All active monitors are operational.</span>
-        </div>
-      ) : null}
+      )}
 
-      <section className="metric-grid" aria-label="Monitoring summary">
-        <MetricCard label="Operational" value={operational} note={`of ${monitors.length} total monitors`} icon={CheckCircle2} tone="metric-up" />
-        <MetricCard label="Failing" value={failing} note="active monitors reporting down" icon={AlertTriangle} tone={failing ? 'metric-down' : ''} />
-        <MetricCard label="Paused" value={paused} note="excluded from operational count" icon={PauseCircle} tone="metric-muted" />
-        <MetricCard label="Uptime" value={formatPct(totals.uptime24h)} note="availability from checks · 24h" icon={Activity} />
-        <MetricCard label="Avg response" value={formatMs(totals.avgResponse)} note="recorded checks · 24h" icon={Timer} />
-        <MetricCard label="Open incidents" value={totals.openIncidents} note={totals.openIncidents ? 'requiring attention' : 'no active incidents'} icon={Server} tone={totals.openIncidents ? 'metric-down' : ''} />
-      </section>
+      <div className="ix-grid">
+        <StatCard featured label="Uptime" value={formatPct(totals.uptime24h)} note="From all checks in the last 24 hours" icon={Activity} />
+        <StatCard label="Average response" value={formatMs(totals.avgResponse)} note="From all checks in the last 24 hours" icon={Timer} />
+        <StatCard label="Open incidents" value={totals.openIncidents} note={totals.openIncidents ? 'Needs your attention' : 'No active incidents'} icon={Server} alert={totals.openIncidents > 0} />
 
-      <div className="dashboard-grid">
-        <section className="panel response-panel" aria-labelledby="response-heading">
-          <div className="panel-head">
-            <div>
-              <h2 id="response-heading">Response time</h2>
-              <p className="panel-sub">10-minute averages across all monitor checks · last 24 hours</p>
-            </div>
-            <span className="chart-legend-item"><i className="legend-line" /> Average response</span>
+        <section className="ix-card ix-chart">
+          <div className="ix-chart-head">
+            <h2>Response time</h2>
+            <span>Last 24 hours, 10-minute averages</span>
           </div>
           {chartData.length < 2 ? (
-            <div className="chart-empty">
-              <Activity size={20} />
-              <strong>Not enough history yet</strong>
-              <span>Response trends appear after checks have run.</span>
-            </div>
+            <div className="chart-empty"><Activity size={20} /><strong>Not enough history yet</strong><span>Response trends appear after checks have run.</span></div>
           ) : (
-            <div className="chart-box overview-chart">
+            <div className="ix-plot">
               <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={chartData} margin={{ top: 8, right: 12, left: -12, bottom: 0 }}>
+                <AreaChart data={chartData} margin={{ top: 8, right: 8, left: -8, bottom: 0 }}>
                   <defs>
-                    <linearGradient id="overviewResponseFill" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#b5ec68" stopOpacity={0.19} />
-                      <stop offset="100%" stopColor="#b5ec68" stopOpacity={0} />
+                    <linearGradient id="ixFill" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#a9dc45" stopOpacity={0.3} />
+                      <stop offset="100%" stopColor="#a9dc45" stopOpacity={0} />
                     </linearGradient>
                   </defs>
-                  <CartesianGrid stroke="var(--chart-grid)" strokeDasharray="3 5" vertical={false} />
-                  <XAxis
-                    dataKey="time" type="number" scale="time" domain={['dataMin', 'dataMax']}
-                    tickFormatter={formatTime} stroke="var(--chart-axis)" tickLine={false}
-                    axisLine={false} fontSize={11} minTickGap={44}
-                  />
-                  <YAxis
-                    stroke="var(--chart-axis)" tickLine={false} axisLine={false} fontSize={11}
-                    tickFormatter={(value) => value >= 1000 ? `${(value / 1000).toFixed(1)}s` : `${value}ms`}
-                    width={56}
-                  />
-                  <Tooltip content={<ResponseTooltip />} cursor={{ stroke: 'var(--chart-cursor)' }} />
-                  {hasDownPoints && chartData.filter((point) => point.down > 0).map((point) => (
-                    <ReferenceArea
-                      key={point.time}
-                      x1={point.time - 5 * 60 * 1000}
-                      x2={point.time + 5 * 60 * 1000}
-                      fill="var(--down)"
-                      fillOpacity={0.12}
-                      stroke="none"
-                    />
+                  <CartesianGrid stroke="var(--line)" vertical={false} />
+                  <XAxis dataKey="time" type="number" scale="time" domain={['dataMin', 'dataMax']} tickFormatter={formatTime} stroke="var(--muted)" tickLine={false} axisLine={false} fontSize={11} minTickGap={44} />
+                  <YAxis stroke="var(--muted)" tickLine={false} axisLine={false} fontSize={11} width={56} tickFormatter={(v) => (v >= 1000 ? `${(v / 1000).toFixed(1)}s` : `${v}ms`)} />
+                  <Tooltip content={<ResponseTooltip />} cursor={{ stroke: '#fff', strokeDasharray: '4 4' }} />
+                  {downPoints.map((p) => (
+                    <ReferenceArea key={p.time} x1={p.time - STEP / 2} x2={p.time + STEP / 2} fill="var(--down)" fillOpacity={0.15} stroke="none" />
                   ))}
-                  <Area type="monotone" dataKey="avg" stroke="#b5ec68" strokeWidth={2} fill="url(#overviewResponseFill)" isAnimationActive={false} connectNulls={false} />
+                  <Area type="monotone" dataKey="avg" stroke="#a9dc45" strokeWidth={2} fill="url(#ixFill)" activeDot={{ r: 5, fill: '#fff' }} isAnimationActive={false} />
                 </AreaChart>
               </ResponsiveContainer>
             </div>
           )}
-          {hasDownPoints && <p className="chart-footnote"><i className="legend-down" /> Shaded areas indicate failed checks in the same time bucket.</p>}
+          {downPoints.length > 0 && <p className="chart-footnote"><i className="legend-down" /> Red areas show failed checks.</p>}
         </section>
 
-        <HealthDistribution monitors={monitors} />
+        <div className="ix-side">
+          <div className="ix-pair">
+            <StatCard label="Failing" value={counts.down} note="Active and down" icon={AlertTriangle} alert={counts.down > 0} />
+            <StatCard label="Paused" value={counts.paused} note="Not being checked" icon={PauseCircle} />
+          </div>
+          <HealthBubbles counts={counts} total={monitors.length} />
+        </div>
       </div>
 
       <section className="panel monitor-panel">
         <div className="panel-head">
-          <div>
-            <h2>Monitors</h2>
-            <p className="panel-sub">{monitors.length} monitored {monitors.length === 1 ? 'endpoint' : 'endpoints'} · latest status and 24-hour check history</p>
-          </div>
+          <h2>Monitors</h2>
           <Link to="/monitors" className="btn btn-sm">View all monitors</Link>
         </div>
-        {monitors.length === 0 ? (
+        {shown.length === 0 ? (
           <div className="empty">
             <Server size={24} />
-            <h3>No monitors yet</h3>
-            <p>Add a website or API endpoint to start collecting uptime and response data.</p>
-            <button className="btn btn-primary" onClick={() => setShowAdd(true)}><Plus size={16} /> Add your first monitor</button>
+            <h3>{monitors.length ? 'No matching monitors' : 'No monitors yet'}</h3>
+            <p>{monitors.length ? 'Try another name or URL.' : 'Add a website or API endpoint to start collecting data.'}</p>
+            {!monitors.length && <button className="btn btn-primary" onClick={() => setShowAdd(true)}><Plus size={16} /> Add your first monitor</button>}
           </div>
         ) : (
           <div className="table-wrap monitor-table-wrap">
             <table className="table monitor-table">
-              <thead><tr><th>Monitor</th><th>Recent checks</th><th>Response · latest / avg</th><th>Uptime · 24h</th><th>Last checked</th></tr></thead>
-              <tbody>{monitors.slice(0, 8).map((monitor) => <MonitorRow key={monitor._id} m={monitor} />)}</tbody>
+              <thead><tr><th>Monitor</th><th>Recent checks</th><th>Response (latest / avg)</th><th>Uptime (24h)</th><th>Last checked</th></tr></thead>
+              <tbody>{shown.map((m) => <MonitorRow key={m._id} m={m} />)}</tbody>
             </table>
           </div>
         )}

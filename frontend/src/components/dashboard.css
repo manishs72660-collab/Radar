@@ -1,0 +1,99 @@
+/* Everything is scoped to .ix-shell, so login and landing pages do not change. */
+.ix-shell {
+  --bg: #0c0d0c; --panel: #181a18; --panel-2: #232622; --line: #2a2d29; --line-2: #383c36;
+  --text: #f4f6f2; --muted: #92978f; --accent: #a9dc45; --accent-ink: #11150a; --up: #8bd63a;
+}
+.shell.ix-shell { grid-template-columns: 236px minmax(0, 1fr); background: var(--bg); }
+
+/* sidebar */
+.ix-shell .sidebar { top: 10px; height: calc(100vh - 20px); margin: 10px 0 10px 10px; overflow-y: auto; border: 0; border-radius: 20px; background: linear-gradient(160deg, #21231f, #151715 45%); }
+.ix-shell .sidebar > .brand { border: 0; background: none; padding: 0 8px; }
+.ix-shell .nav { gap: 18px; }
+.ix-group { display: flex; flex-direction: column; gap: 4px; }
+.ix-group > span { padding: 0 12px 4px; color: var(--muted); font-size: 12px; }
+.ix-shell .nav a { border: 0; border-radius: 12px; color: #d5d9d2; }
+.ix-shell .nav a::before { display: none; }
+.ix-shell .nav a.active { background: #fff; color: #10120f; font-weight: 600; }
+.ix-shell .nav a.active svg { padding: 3px; width: 24px; height: 24px; border-radius: 7px; background: var(--accent); color: #10120f; }
+
+.ix-shell .main { max-width: 1500px; padding: 18px 20px 40px; }
+.ix-shell .panel { border-radius: 18px; }
+.ix-shell .btn { border-radius: 12px; }
+
+/* top bar */
+.ix-top { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
+.ix-top h1 { margin-right: auto; font-size: 28px; }
+.ix-search { display: flex; align-items: center; gap: 10px; width: min(300px, 100%); height: 42px; padding: 0 16px; border-radius: 999px; background: var(--panel); color: var(--muted); }
+.ix-search:focus-within { box-shadow: 0 0 0 2px var(--accent); }
+.ix-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--text); font: inherit; }
+.ix-round { display: grid; place-items: center; width: 42px; height: 42px; border: 0; border-radius: 50%; background: var(--panel); }
+.ix-top .btn { min-height: 42px; }
+
+/* cards */
+.ix-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
+.ix-card { min-width: 0; padding: 18px; border-radius: 20px; background: var(--panel); }
+.ix-card h2 { font-size: 16px; }
+.ix-stat { display: flex; flex-direction: column; align-items: flex-start; }
+.ix-stat.featured { background: radial-gradient(ellipse at 45% -10%, rgba(178, 222, 80, .55), transparent 68%), #222719; }
+.ix-icon { display: grid; place-items: center; width: 40px; height: 40px; margin-bottom: 20px; border-radius: 12px; background: rgba(255, 255, 255, .09); }
+.ix-label { color: #d7dbd3; font-size: 13px; }
+.ix-stat strong { margin: 4px 0; font-size: clamp(26px, 3vw, 36px); line-height: 1.15; font-variant-numeric: tabular-nums; }
+.ix-stat small { color: var(--muted); font-size: 11.5px; }
+.ix-stat.alert strong, .ix-stat.alert .ix-icon { color: var(--down); }
+
+/* chart */
+.ix-chart { grid-column: span 2; display: flex; flex-direction: column; }
+.ix-chart-head { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.ix-chart-head span { color: var(--muted); font-size: 12px; }
+.ix-plot { flex: 1; min-height: 280px; }
+
+/* right column */
+.ix-side { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.ix-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.ix-pair .ix-card { padding: 14px; }
+.ix-pair .ix-icon { width: 34px; height: 34px; margin-bottom: 12px; }
+.ix-pair .ix-stat strong { font-size: 24px; }
+.ix-health { flex: 1; text-align: center; }
+.ix-bubbles { position: relative; width: 100%; max-width: 240px; height: 180px; margin: 8px auto; }
+.ix-bubble { position: absolute; display: grid; place-items: center; transform: translate(-50%, -50%); border-radius: 50%; font-weight: 700; color: #fff; }
+.ix-bubble.up, .ix-legend i.up { background: #4f6d0c; }
+.ix-bubble.down, .ix-legend i.down { background: #d9555f; }
+.ix-bubble.paused, .ix-legend i.paused { background: #7f9a5b; }
+.ix-bubble.waiting, .ix-legend i.waiting { background: #c49a43; }
+.ix-legend { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; list-style: none; font-size: 12px; text-align: left; }
+.ix-legend li { display: flex; align-items: center; gap: 7px; }
+.ix-legend i { width: 8px; height: 8px; border-radius: 50%; }
+.ix-legend b { margin-left: auto; }
+
+@media (max-width: 1100px) {
+  .ix-chart, .ix-side { grid-column: 1 / -1; }
+}
+@media (max-width: 900px) {
+  .shell.ix-shell { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 680px) {
+  .ix-grid { grid-template-columns: 1fr; }
+  .ix-top h1 { width: 100%; }
+  .ix-search { flex: 1; width: auto; }
+}
+
+/* ===== polish: ek hi color aur card style ===== */
+.ix-shell {
+  --bg: #090b09; --panel: #131613; --panel-2: #1b1f1a; --line: #242923; --line-2: #343a32;
+  --text: #f3f6ef; --muted: #9ba396; --accent: #b4e550; --up: #b4e550; --down: #ff7a85;
+  --edge: inset 0 1px 0 rgba(255, 255, 255, .05), 0 10px 28px rgba(0, 0, 0, .28);
+}
+.shell.ix-shell { background: radial-gradient(ellipse at 70% -10%, rgba(180, 229, 80, .08), transparent 45%), var(--bg); }
+.ix-shell .main { width: 100%; margin: 0 auto; padding: 22px 24px 48px; }
+.ix-shell .sidebar { background: var(--panel); box-shadow: var(--edge); }
+.ix-shell .nav a:not(.active):hover { background: var(--panel-2); }
+.ix-top h1 { font-size: 30px; }
+.ix-search, .ix-round { border: 1px solid var(--line); }
+.ix-shell .ix-card, .ix-shell .panel { border: 1px solid var(--line); border-radius: 20px; background: linear-gradient(180deg, #171a16, #111411); box-shadow: var(--edge); }
+.ix-shell .monitor-panel { padding: 0; }
+.ix-shell .ix-stat.featured { border-color: rgba(180, 229, 80, .35); background: radial-gradient(ellipse at 30% -15%, rgba(180, 229, 80, .42), transparent 68%), #151912; }
+.ix-shell .ix-icon { background: rgba(180, 229, 80, .11); color: var(--accent); }
+.ix-shell .ix-stat.alert .ix-icon { background: rgba(255, 122, 133, .12); color: var(--down); }
+.ix-shell .ix-card h2, .ix-shell .panel h2 { font-size: 16px; }
+.ix-shell .table th { background: rgba(255, 255, 255, .025); }
+.ix-bubble.up, .ix-legend i.up { background: #6f951f; }
