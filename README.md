@@ -4,7 +4,7 @@
 
 ### Uptime & performance monitoring for web apps and APIs
 
-Tracks response times, detects cold starts on free-tier hosts, opens incidents on downtime, and sends Telegram alerts.
+Tracks response times, detects cold starts on free-tier hosts, opens incidents on downtime, sends Telegram alerts, and updates the dashboard live.
 
 [![CI](https://github.com/manishs72660-collab/Radar/actions/workflows/ci.yml/badge.svg)](https://github.com/manishs72660-collab/Radar/actions/workflows/ci.yml)
 ![Node.js](https://img.shields.io/badge/Node.js-20+-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)
@@ -30,13 +30,34 @@ Tracks response times, detects cold starts on free-tier hosts, opens incidents o
 | 🚨 | **Incident tracking** | Opens an incident after 3 failed checks, resolves on recovery, sends a Telegram alert |
 | 📈 | **Long-range history** | 90-day charts built from hourly rollups, not raw checks |
 | 🌐 | **Public status page** | Shareable URL, no login needed |
+| 🔴 | **Live dashboard** | Server-Sent Events fed by Redis Pub/Sub, with auto-reconnect and polling fallback |
+| ⚙️ | **Multiple workers** | Run several workers without duplicate incidents or lost failure counts |
 | 🛡️ | **Safety-gated cleanup** | Raw checks are deleted only after their rollup is built |
 
 ---
 
 ## ⚡ Performance
 
-Measured under k6 load (5 VUs, 60s, median of 3 runs):
+### Dashboard aggregation
+
+About 28,800 checks across 20 monitors, 20 runs each, local Docker, identical output verified:
+
+| Metric | Load all checks in Node | MongoDB aggregation | Change |
+|:---|---:|---:|:---:|
+| **p50** | 256 ms | 108 ms | 🟢 **-58%** |
+| **p95** | 297 ms | 147 ms | 🟢 **-50%** |
+| **Node CPU per request** | 405 ms | 70 ms | 🟢 **-83%** |
+
+Results depend on hardware. Reproduce with:
+
+```bash
+cd backend
+docker compose run --rm api node src/scripts/bench-dashboard.js
+```
+
+### API under load
+
+An earlier optimization round, measured under k6 load (5 VUs, 60s, median of 3 runs):
 
 | Metric | Baseline | After | Change |
 |:---|---:|---:|:---:|
@@ -44,7 +65,7 @@ Measured under k6 load (5 VUs, 60s, median of 3 runs):
 | **p95** | 920 ms | 481 ms | 🟢 **-48%** |
 | **RPS** | 2.68 | 3.60 | 🟢 **+34%** |
 
-**How it was achieved**
+**How the k6 numbers were achieved**
 
 - 🗂️ Compound index `{ monitorId, checkedAt }` on the `checks` collection
 - ♻️ 20-second stale-while-revalidate cache on the dashboard
@@ -61,6 +82,7 @@ Measured under k6 load (5 VUs, 60s, median of 3 runs):
 | **Backend** | Node.js, Express 5, Mongoose 9, BullMQ 6, ioredis 6 |
 | **Frontend** | React 18, Vite 5, Recharts |
 | **Data** | MongoDB, Redis |
+| **Real-time** | Server-Sent Events, Redis Pub/Sub |
 | **Auth** | JWT (httpOnly cookie + Bearer), bcrypt |
 | **Alerts** | Telegram Bot API |
 | **Load testing** | k6 |
@@ -127,6 +149,15 @@ API: `http://localhost:5000` (health check: `/health`)
 
 For cloud services: `docker compose -f docker-compose.cloud.yml up --build`
 
+### Run several workers
+
+```bash
+docker compose up -d --build --scale worker=3
+docker compose logs -f worker
+```
+
+**Upgrading an existing database:** only one `OPEN` incident per monitor is allowed. Check for old duplicates first with `node src/scripts/fix-duplicate-incidents.js` (add `--apply` to fix).
+
 > ⚠️ If a deployed Radar uses the same database and Redis, a second worker will share its queue. Use the local setup for development.
 
 ---
@@ -140,7 +171,7 @@ npm test                    # unit + integration tests
 npm run test:coverage       # with coverage report
 ```
 
-32 tests cover rate limiting, rollups, sleep schedules, SSRF protection, scheduler sync, auth, monitor CRUD and access control. No real MongoDB or Redis is needed; the first run downloads a MongoDB binary.
+40 tests cover rate limiting, rollups, sleep schedules, SSRF protection, scheduler sync, auth, monitor CRUD, access control, parallel incident handling, dashboard aggregation and live event delivery. No real MongoDB or Redis is needed; the first run downloads a MongoDB binary.
 
 GitHub Actions runs on every push to `main` and on pull requests: backend tests, frontend build and Docker image build.
 
@@ -249,26 +280,32 @@ Scripts and methodology live in [`load-tests/`](load-tests/).
 
 ```mermaid
 flowchart TD
-    B["🖥️ Browser<br/>React + Vite"] -->|"JWT (cookie + Bearer)"| A["⚙️ Express API :5000"]
-
-    A --> R1["/api/auth<br/>register, login, me"]
-    A --> R2["/api/monitors<br/>CRUD, check-now, stats, series, heatmap"]
-    A --> R3["/api/dashboard<br/>summary (cached), incidents"]
-    A --> R4["/api/alerts<br/>Telegram settings"]
-    A --> R5["/api/status-page<br/>own status page"]
-    A --> R6["/api/public<br/>public status by slug"]
+    B["🖥️ Browser<br/>React + Vite"] -->|"REST, JWT"| A["⚙️ Express API :5000"]
+    A -->|"SSE /api/events/stream"| B
 
     A --> M[("🍃 MongoDB<br/>User, Monitor, Check,<br/>Rollup, Incident, StatusPage")]
-    A --> RD[("🔴 Redis<br/>BullMQ queues +<br/>rate-limit counters")]
+    A --> RD[("🔴 Redis<br/>BullMQ, Pub/Sub,<br/>rate limits")]
 
-    W["🛠️ Worker (BullMQ)"] --> M
-    W --> RD
+    RD -->|"check jobs"| W["🛠️ Workers (BullMQ)"]
+    W -->|"publish radar:updates"| RD
+    RD -->|"subscribe"| A
+    W --> M
 ```
+
+| Route | Purpose |
+|:---|:---|
+| `/api/auth` | Register, login, me |
+| `/api/monitors` | CRUD, check now, stats, series, heatmap |
+| `/api/dashboard` | Summary (cached), incidents |
+| `/api/events/stream` | Live updates (SSE) |
+| `/api/alerts` | Telegram settings |
+| `/api/status-page` | Your status page |
+| `/api/public` | Public status by slug |
 
 **Worker pipeline**
 
 ```text
-per-check:  schedule gate → HTTP → cold-start → save → incident → alert
+per-check:  schedule gate → HTTP → cold-start → save → incident → publish → alert
 per-hour:   rollup aggregation → optional cleanup
 ```
 
@@ -315,11 +352,38 @@ URL validation at submission **plus** a custom lookup at connect time, so DNS re
 </details>
 
 <details>
-<summary><b>⚡ Cache is in-memory with stale-while-revalidate</b></summary>
+<summary><b>🔒 The database enforces one open incident</b></summary>
 
 <br>
 
-20s TTL, single-flight. Users always get a response instantly; refresh happens in the background. Up to 40s of stale dashboard data is possible, which is invisible given the frontend's 15s poll.
+"Find, then create" leaves a gap in which two workers can both create an incident. A partial unique index closes it, failure counts use atomic `$inc`, and only the worker that opens or resolves an incident sends the alert.
+
+</details>
+
+<details>
+<summary><b>📡 SSE instead of WebSockets</b></summary>
+
+<br>
+
+Updates flow one way, from server to browser, so SSE over plain HTTP is enough. The client reads the stream with `fetch` to send the `Authorization` header, reloads at most once every 10s for routine checks, reloads immediately on a status change, and polls if the stream drops.
+
+</details>
+
+<details>
+<summary><b>⚡ Cache is in-memory, invalidated through Pub/Sub</b></summary>
+
+<br>
+
+20s TTL, stale-while-revalidate and single-flight. Each new check clears that user's cache in the API process, and a version number stops an in-flight computation from writing old data back.
+
+</details>
+
+<details>
+<summary><b>🧮 Dashboard math runs inside MongoDB</b></summary>
+
+<br>
+
+An aggregation groups checks into 10-minute buckets per monitor, and only the last 40 checks of each monitor are fetched for the charts. Node no longer loads the full 24 hours.
 
 </details>
 
@@ -329,7 +393,10 @@ URL validation at submission **plus** a custom lookup at connect time, so DNS re
 
 - MongoDB Atlas M0 shows **±30% run-to-run variance**. Benchmarks use 3-run medians.
 - Cache effectiveness depends on traffic shape: 5 shared VUs hit ~99%, single-user polling hits ~25%.
-- Line coverage is about 37%; the worker and check engine are not tested yet.
+- Line coverage is about 44%; the worker and check engine are not tested yet.
+- Failed Telegram alerts are not retried yet.
+- Checks run from a single location.
+- Every check publishes one extra Redis command, which counts towards hosted Redis quotas such as Upstash.
 
 ---
 
