@@ -79,3 +79,7 @@ test("a user cannot read or delete another user's monitor", async () => {
   expect((await request(app).get(url).set(other)).status).toBe(404);
   expect((await request(app).delete(url).set(other)).status).toBe(404);
 });
+
+test('live stream needs a token', async () => {
+  expect((await request(app).get('/api/events/stream')).status).toBe(401);
+});

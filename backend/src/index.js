@@ -14,6 +14,8 @@ const dashboardRoutes = require('./modules/dashboard/dashboard.routes');
 const alertRoutes = require('./modules/alerts/alert.routes');
 const statusPageRoutes = require('./modules/statuspage/statuspage.routes');
 const publicRoutes = require('./modules/statuspage/public.routes');
+const eventRoutes = require('./modules/events/events.routes');
+const eventsHub = require('./modules/events/events.hub');
 
 // Crash ki wajah terminal mein dikhe
 process.on('unhandledRejection', (reason) => console.error('Unhandled rejection:', reason));
@@ -88,6 +90,7 @@ app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/alerts', alertRoutes);
 app.use('/api/status-page', statusPageRoutes);
 app.use('/api/public', publicRoutes);
+app.use('/api/events', eventRoutes);
 
 app.use((err, req, res, next) => {
   console.error('Request error:', err);
@@ -97,6 +100,7 @@ app.use((err, req, res, next) => {
 const PORT = process.env.PORT || 5000;
 
 function startServer() {
+  eventsHub.subscribe(redis);
   return connectDB().then(
     () =>
       new Promise((resolve) => {

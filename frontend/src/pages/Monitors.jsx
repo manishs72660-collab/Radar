@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, Plus, Search, Server } from 'lucide-react';
 import api, { errorMessage } from '../api';
+import { liveRefresh } from '../liveRefresh';
 import MonitorRow from '../components/MonitorRow';
 import MonitorModal from '../components/MonitorModal';
 
@@ -26,8 +27,8 @@ export default function Monitors() {
 
   useEffect(() => {
     load();
-    const timer = setInterval(load, 15000);
-    return () => clearInterval(timer);
+    const stop = liveRefresh(load);
+    return () => stop();
   }, [load]);
 
   const monitors = data?.monitors || [];

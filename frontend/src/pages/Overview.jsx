@@ -8,6 +8,7 @@ import {
   Area, AreaChart, CartesianGrid, ReferenceArea, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts';
 import api, { errorMessage } from '../api';
+import { liveRefresh } from '../liveRefresh';
 import MonitorRow from '../components/MonitorRow';
 import MonitorModal from '../components/MonitorModal';
 import { formatMs, formatPct } from '../utils';
@@ -112,8 +113,8 @@ export default function Overview() {
 
   useEffect(() => {
     load();
-    const timer = setInterval(load, 15000);
-    return () => clearInterval(timer);
+    const stop = liveRefresh(load);
+    return () => stop();
   }, [load]);
 
   if (loading && !data) {

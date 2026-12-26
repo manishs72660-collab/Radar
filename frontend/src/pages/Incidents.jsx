@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Clock3 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import api, { errorMessage } from '../api';
+import { liveRefresh } from '../liveRefresh';
 import { formatDateTime, formatDuration } from '../utils';
 
 export function IncidentTable({ incidents, showMonitor = true }) {
@@ -55,10 +56,10 @@ export default function Incidents() {
       }
     };
     load();
-    const timer = setInterval(load, 15000);
+    const stop = liveRefresh(load);
     return () => {
       active = false;
-      clearInterval(timer);
+      stop();
     };
   }, []);
 

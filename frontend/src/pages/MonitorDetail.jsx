@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Play, Pause, Trash2, RefreshCw, Pencil, AlertTriangle } from 'lucide-react';
 import api, { errorMessage } from '../api';
+import { liveRefresh } from '../liveRefresh';
 import { useToast } from '../toast';
 import StatusPill from '../components/StatusPill';
 import UptimeBar from '../components/UptimeBar';
@@ -71,8 +72,8 @@ export default function MonitorDetail() {
 
   useEffect(() => {
     load();
-    const t = setInterval(load, 15000);
-    return () => clearInterval(t);
+    const stop = liveRefresh(load, id);
+    return () => stop();
   }, [load]);
 
   // Heatmap kam badalta hai, isliye 5 minute mein ek baar

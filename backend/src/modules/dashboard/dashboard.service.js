@@ -19,9 +19,11 @@ const DAY = 24 * 60 * 60 * 1000;
 const CACHE_TTL_MS = 20000;
 const summaryCache = new Map(); // userId -> { data, expiresAt }
 const inflight = new Map();     // userId -> Promise (stampede protection)
+const versions = new Map();     // userId -> number, cache clear hone par badhta hai
 
 function clearSummaryCache(userId) {
   if (userId) {
+    versions.set(String(userId), (versions.get(String(userId)) || 0) + 1);
     summaryCache.delete(String(userId));
     inflight.delete(String(userId));
   } else {
@@ -31,36 +33,70 @@ function clearSummaryCache(userId) {
 }
 
 // ---------- ACTUAL KAAM ----------
+// Hisaab MongoDB ke andar hota hai: har monitor ke 10-minute ke tukde.
+// Inhi se monitor ke totals aur timeline dono ban jaate hain (data ek hi baar padhna padta hai).
+function bucketStats(match) {
+  return Check.aggregate([
+    { $match: match },
+    {
+      $group: {
+        _id: { m: '$monitorId', t: { $dateTrunc: { date: '$checkedAt', unit: 'minute', binSize: 10 } } },
+        total: { $sum: 1 },
+        up: { $sum: { $cond: [{ $eq: ['$status', 'UP'] }, 1, 0] } },
+        sum: { $sum: '$responseTime' },
+      },
+    },
+  ]);
+}
+
+// Sirf aakhri 40 checks, { monitorId, checkedAt } index se
+function recentChecks(monitorId, since) {
+  return Check.find({ monitorId, checkedAt: { $gte: since } })
+    .sort({ checkedAt: -1 })
+    .limit(40)
+    .select('-_id status responseTime checkedAt')
+    .lean();
+}
+
 async function computeSummary(userId) {
   const monitors = await Monitor.find({ userId }).sort({ createdAt: -1 }).lean();
   const ids = monitors.map((m) => m._id);
-
   const since = new Date(Date.now() - DAY);
-  const checks = ids.length
-    ? await Check.find({ monitorId: { $in: ids }, checkedAt: { $gte: since } })
-        .sort({ checkedAt: 1 })
-        .select('monitorId status responseTime checkedAt')
-        .lean()
-    : [];
 
-  const byMonitor = {};
-  checks.forEach((c) => {
-    const key = String(c.monitorId);
-    (byMonitor[key] = byMonitor[key] || []).push(c);
+  const [rows, recent, openIncidents] = await Promise.all([
+    bucketStats({ monitorId: { $in: ids }, checkedAt: { $gte: since } }),
+    Promise.all(ids.map((id) => recentChecks(id, since))),
+    Incident.countDocuments({ monitorId: { $in: ids }, status: 'OPEN' }),
+  ]);
+
+  const byMonitor = new Map();
+  const byTime = new Map();
+  rows.forEach((r) => {
+    const key = String(r._id.m);
+    const time = r._id.t.getTime();
+    const m = byMonitor.get(key) || { total: 0, up: 0, sum: 0 };
+    const b = byTime.get(time) || { total: 0, up: 0, sum: 0 };
+    for (const x of [m, b]) {
+      x.total += r.total;
+      x.up += r.up;
+      x.sum += r.sum;
+    }
+    byMonitor.set(key, m);
+    byTime.set(time, b);
   });
 
   let totalUp = 0;
   let totalChecks = 0;
   let totalTime = 0;
 
-  const items = monitors.map((m) => {
-    const list = byMonitor[String(m._id)] || [];
-    const up = list.filter((c) => c.status === 'UP').length;
-    const sum = list.reduce((a, c) => a + c.responseTime, 0);
+  const items = monitors.map((m, i) => {
+    const s = byMonitor.get(String(m._id)) || { total: 0, up: 0, sum: 0 };
+    const list = recent[i].reverse(); // purane se naye
+    const last = list[list.length - 1];
 
-    totalUp += up;
-    totalChecks += list.length;
-    totalTime += sum;
+    totalUp += s.up;
+    totalChecks += s.total;
+    totalTime += s.sum;
 
     return {
       _id: m._id,
@@ -69,33 +105,18 @@ async function computeSummary(userId) {
       intervalMinutes: m.intervalMinutes,
       isActive: m.isActive,
       currentStatus: m.currentStatus,
-      uptime24h: list.length ? Math.round((up / list.length) * 10000) / 100 : null,
-      avgResponse: list.length ? Math.round(sum / list.length) : null,
-      lastResponse: list.length ? list[list.length - 1].responseTime : null,
-      lastCheckedAt: list.length ? list[list.length - 1].checkedAt : null,
-      history: list.slice(-40).map((c) => c.status),
+      uptime24h: s.total ? Math.round((s.up / s.total) * 10000) / 100 : null,
+      avgResponse: s.total ? Math.round(s.sum / s.total) : null,
+      lastResponse: last ? last.responseTime : null,
+      lastCheckedAt: last ? last.checkedAt : null,
+      history: list.map((c) => c.status),
       spark: list.slice(-30).map((c) => c.responseTime),
     };
   });
 
-  const buckets = {};
-  checks.forEach((c) => {
-    const d = new Date(c.checkedAt);
-    d.setMinutes(Math.floor(d.getMinutes() / 10) * 10, 0, 0);
-    const key = d.getTime();
-    buckets[key] = buckets[key] || { sum: 0, n: 0, down: 0 };
-    buckets[key].sum += c.responseTime;
-    buckets[key].n += 1;
-    if (c.status === 'DOWN') buckets[key].down += 1;
-  });
-  const timeline = Object.keys(buckets)
-    .map(Number)
-    .sort((a, b) => a - b)
-    .map((k) => ({ time: k, avg: Math.round(buckets[k].sum / buckets[k].n), down: buckets[k].down }));
-
-  const openIncidents = ids.length
-    ? await Incident.countDocuments({ monitorId: { $in: ids }, status: 'OPEN' })
-    : 0;
+  const timeline = [...byTime.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([time, b]) => ({ time, avg: Math.round(b.sum / b.total), down: b.total - b.up }));
 
   return {
     totals: {
@@ -116,9 +137,12 @@ async function computeSummary(userId) {
 function startBackgroundRefresh(key, userId) {
   if (inflight.has(key)) return;
 
+  const version = versions.get(key);
   const promise = computeSummary(userId)
     .then((data) => {
-      summaryCache.set(key, { data, expiresAt: Date.now() + CACHE_TTL_MS });
+      if (versions.get(key) === version) {
+        summaryCache.set(key, { data, expiresAt: Date.now() + CACHE_TTL_MS });
+      }
       inflight.delete(key);
       return data;
     })
@@ -153,9 +177,12 @@ async function getSummary(userId) {
     return inflight.get(key);
   }
 
+  const version = versions.get(key);
   const promise = computeSummary(userId)
     .then((data) => {
-      summaryCache.set(key, { data, expiresAt: Date.now() + CACHE_TTL_MS });
+      if (versions.get(key) === version) {
+        summaryCache.set(key, { data, expiresAt: Date.now() + CACHE_TTL_MS });
+      }
       inflight.delete(key);
       return data;
     })
@@ -180,4 +207,4 @@ async function getIncidents(userId, monitorId) {
   return incidents.map((i) => ({ ...i, monitorName: names[String(i.monitorId)] || 'Deleted monitor' }));
 }
 
-module.exports = { getSummary, getIncidents, clearSummaryCache };
+module.exports = { getSummary, getIncidents, clearSummaryCache, computeSummary };

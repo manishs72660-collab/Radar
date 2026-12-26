@@ -14,6 +14,7 @@ const { runRollup } = require('./modules/checks/rollup.service');
 const { runCleanup, isAutoEnabled } = require('./modules/checks/cleanup.service');
 const { applyResult } = require('./modules/checks/result.service');
 const Incident = require('./modules/incidents/incident.model');
+const { publishUpdate } = require('./modules/events/events.publisher');
 const { notifyUser } = require('./modules/alerts/alert.service');
 
 function formatDuration(seconds) {
@@ -110,6 +111,9 @@ async function start() {
       await Check.create({ monitorId: monitor._id, ...result, ...cold });
 
       const { event, incident } = await applyResult(monitor._id, result);
+
+      // Khule dashboards ko batao (fail ho to bhi check ka kaam na ruke)
+      publishUpdate(connection, { userId: monitor.userId, monitorId: monitor._id, statusChanged: Boolean(event) });
 
       if (event === 'recovered') {
         console.log(`[${monitor.name}] RECOVERED after ${incident.durationSeconds}s`);
